@@ -4,11 +4,8 @@
   config,
   inputs,
   ...
-}: {
-  packages = with pkgs; [
-    git
-  ];
-  starship.enable = true;
+}:
+{
   languages.python = {
     enable = true;
     version = "3.13";
@@ -17,8 +14,14 @@
       sync = {
         enable = true;
         allExtras = true;
-        allGroups = true;
+        groups = [ "dev" ];
       };
     };
+  };
+
+  git-hooks.hooks = {
+    alejandra.enable = true;
+    ruff.enable = true;
+    ruff-format.enable = true;
   };
 }

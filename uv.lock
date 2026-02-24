@@ -226,16 +226,16 @@ wheels = [
 
 [[package]]
 name = "crowdstrike-aidr"
-version = "0.4.0"
+version = "0.5.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "httpx" },
     { name = "pydantic" },
     { name = "typing-extensions" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/be/1e/102c2e1cb1a485413b6cc35386becb2655e777c4665bacc8cfed02e16ca0/crowdstrike_aidr-0.4.0.tar.gz", hash = "sha256:cc0e15b468531bc4a3bf72b591c0943c786ef75b2a7f1cbf899f126aaeafb0f5", size = 20054, upload-time = "2025-12-17T19:19:29.858Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/8d/3f/21aca12d6ed245b254dc49cafff26c35edb93a99bb00d99557f967bc9951/crowdstrike_aidr-0.5.0.tar.gz", hash = "sha256:3539126e911bea38670ff9897e46cd0c3ba951c6cd86aa5773e1632f5ca7afc7", size = 20628, upload-time = "2026-02-18T22:07:15.784Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/b6/06/cdca96b2f35ec009ec8a91090c54e32819f0fcea891bb5a9cc6fe4a776e8/crowdstrike_aidr-0.4.0-py3-none-any.whl", hash = "sha256:4c18f42a64015eb74a36bfbde3dd92392475664bff6b9a28211c5e37489ab15a", size = 23931, upload-time = "2025-12-17T19:19:28.377Z" },
+    { url = "https://files.pythonhosted.org/packages/87/cd/3fb8dea67653b4550b827465daf6ce3e2980f7ef4e257630f1ddf60a6bc6/crowdstrike_aidr-0.5.0-py3-none-any.whl", hash = "sha256:d97960e096958f15063b03d9fc963cf4964b47ce833f2c0f7df12c47450fed6c", size = 24911, upload-time = "2026-02-18T22:07:14.721Z" },
 ]
 
 [[package]]
@@ -266,7 +266,7 @@ gpu = [
 
 [package.metadata]
 requires-dist = [
-    { name = "crowdstrike-aidr", specifier = "~=0.4.0" },
+    { name = "crowdstrike-aidr", specifier = "~=0.5.0" },
     { name = "cyclopts", specifier = "~=4.3.0" },
     { name = "fastembed", specifier = "~=0.7.4" },
     { name = "fastmcp", specifier = "~=2.13.3" },
