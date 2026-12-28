@@ -4,8 +4,7 @@
   config,
   inputs,
   ...
-}:
-{
+}: {
   languages.python = {
     enable = true;
     version = "3.13";
@@ -14,7 +13,7 @@
       sync = {
         enable = true;
         allExtras = true;
-        groups = [ "dev" ];
+        groups = ["dev"];
       };
     };
   };
