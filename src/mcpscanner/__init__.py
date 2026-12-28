@@ -123,6 +123,7 @@ def find_entities(tool: Tool, ai_guard: AIGuard) -> list[str]:
 
         if (
             guard_response.result is None
+            or guard_response.result.detectors is None
             or guard_response.result.detectors.confidential_and_pii_entity is None
             or guard_response.result.detectors.confidential_and_pii_entity.data is None
             or guard_response.result.detectors.confidential_and_pii_entity.data.entities is None
@@ -176,12 +177,14 @@ async def analyze(mcp_server: StdioMCPServer | RemoteMCPServer, ai_guard: AIGuar
 
             if any(guard_result.blocked for guard_result in guard_results):
                 malicious_prompt = any(
-                    guard_result.detectors.malicious_prompt is not None
+                    guard_result.detectors is not None
+                    and guard_result.detectors.malicious_prompt is not None
                     and guard_result.detectors.malicious_prompt.detected
                     for guard_result in guard_results
                 )
                 malicious_entity = any(
-                    guard_result.detectors.malicious_entity is not None
+                    guard_result.detectors is not None
+                    and guard_result.detectors.malicious_entity is not None
                     and guard_result.detectors.malicious_entity.detected
                     for guard_result in guard_results
                 )
