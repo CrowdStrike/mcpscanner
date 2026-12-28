@@ -9,21 +9,26 @@ from difflib import unified_diff
 from hashlib import sha256
 from importlib.metadata import version
 from pathlib import Path
-from typing import TYPE_CHECKING, Annotated, Literal
+from typing import TYPE_CHECKING, Annotated, Any, Literal
 
 import cyclopts
-import httpx
+import httpx2
 import pyjson5
 from crowdstrike_aidr import AIGuard, APIStatusError, BadRequestError
 from fastembed import TextEmbedding
 from fastembed.common.types import NumpyArray
 from fastmcp import Client
-from fastmcp.client.transports import StdioTransport
+from fastmcp.client.transports import SSETransport, StreamableHttpTransport
 from fastmcp.mcp_config import MCPConfig, RemoteMCPServer, StdioMCPServer
-from mcp import McpError
-from mcp.types import INTERNAL_ERROR, METHOD_NOT_FOUND, Resource, Tool
-from pydantic import BaseModel, ConfigDict, Field
-from pydantic_core import to_json
+from mcp import MCPError
+from mcp.types import (
+    INTERNAL_ERROR,
+    METHOD_NOT_FOUND,
+    ListResourcesRequest,
+    ListToolsRequest,
+)
+from pydantic import AnyUrl, BaseModel, ConfigDict, Field, UrlConstraints
+from pydantic_core import from_json, to_json
 from rich.console import Console, Group, RenderableType
 from rich.panel import Panel
 from rich.syntax import Syntax
@@ -74,6 +79,88 @@ def server_display_name(server: StdioMCPServer | RemoteMCPServer) -> str:
     if isinstance(server, RemoteMCPServer):
         return server.url
     raise ValueError(f"Unknown server type: {type(server)}")
+
+
+# `mcp.types` models drop unknown fields, rename attributes to snake_case and
+# leave URIs unnormalized, any of which would change AIDR payloads, reports and
+# fingerprints. These models keep the MCP SDK 1.x shape. Field order matters.
+class _WireModel(BaseModel):
+    model_config = ConfigDict(extra="allow")
+
+
+class Icon(_WireModel):
+    src: str
+    mimeType: str | None = None
+    sizes: list[str] | None = None
+
+
+class ToolAnnotations(_WireModel):
+    title: str | None = None
+    readOnlyHint: bool | None = None
+    destructiveHint: bool | None = None
+    idempotentHint: bool | None = None
+    openWorldHint: bool | None = None
+
+
+class Annotations(_WireModel):
+    audience: list[Literal["user", "assistant"]] | None = None
+    priority: Annotated[float, Field(ge=0.0, le=1.0)] | None = None
+
+
+class Tool(_WireModel):
+    name: str
+    title: str | None = None
+    description: str | None = None
+    inputSchema: dict[str, Any]
+    outputSchema: dict[str, Any] | None = None
+    icons: list[Icon] | None = None
+    annotations: ToolAnnotations | None = None
+    meta: dict[str, Any] | None = Field(alias="_meta", default=None)
+
+
+class Resource(_WireModel):
+    name: str
+    title: str | None = None
+    uri: Annotated[AnyUrl, UrlConstraints(host_required=False)]
+    description: str | None = None
+    mimeType: str | None = None
+    size: int | None = None
+    icons: list[Icon] | None = None
+    annotations: Annotations | None = None
+    meta: dict[str, Any] | None = Field(alias="_meta", default=None)
+
+
+class ToolsPage(BaseModel):
+    tools: list[Tool]
+
+
+class ResourcesPage(BaseModel):
+    resources: list[Resource]
+
+
+class HttpClient(httpx2.AsyncClient):
+    """Raise on failed requests, which the MCP SDK otherwise reports as JSON-RPC errors without a status code."""
+
+    async def send(self, request: httpx2.Request, **kwargs: Any) -> httpx2.Response:
+        response = await super().send(request, **kwargs)
+        # A rejected notification is harmless if it's only a 404.
+        if (
+            request.method == "POST"
+            and response.is_error
+            and not (response.status_code == 404 and "id" not in from_json(request.content))
+        ):
+            await response.aclose()
+            response.raise_for_status()
+        return response
+
+
+def http_client_factory(
+    headers: dict[str, str] | None = None,
+    timeout: httpx2.Timeout | None = None,
+    auth: httpx2.Auth | None = None,
+    **kwargs: Any,
+) -> HttpClient:
+    return HttpClient(headers=headers, timeout=timeout or httpx2.Timeout(30.0, read=None), auth=auth, **kwargs)
 
 
 class ToolWithEmbedding(Tool):
@@ -136,28 +223,30 @@ def find_entities(tool: Tool, ai_guard: AIGuard) -> list[str]:
 
 
 async def analyze(mcp_server: StdioMCPServer | RemoteMCPServer, ai_guard: AIGuard) -> McpServerReport:
-    mcp_client = Client(mcp_server.to_transport())
+    transport = mcp_server.to_transport()
+    if isinstance(transport, StreamableHttpTransport):
+        transport.httpx_client_factory = http_client_factory
+    # The default "auto" mode skips the initialize handshake on newer servers, leaving `initialize_result` unset.
+    mcp_client = Client(transport, mode="legacy")
     try:
         async with mcp_client:
             assert mcp_client.initialize_result is not None
-            server_info = mcp_client.initialize_result.serverInfo
-            maybe_requires_auth = (
-                not isinstance(mcp_client.transport, StdioTransport)
-                and isinstance(mcp_client.transport.headers, dict)
-                and any(header.casefold() == "authorization".casefold() for header in mcp_client.transport.headers)
+            server_info = mcp_client.initialize_result.server_info
+            maybe_requires_auth = isinstance(mcp_client.transport, StreamableHttpTransport | SSETransport) and any(
+                header.casefold() == "authorization".casefold() for header in mcp_client.transport.headers
             )
 
             try:
-                tools = await mcp_client.list_tools()
-            except McpError as error:
+                tools = (await mcp_client.session.send_request(ListToolsRequest(), ToolsPage)).tools
+            except MCPError as error:
                 if error.error.code in {METHOD_NOT_FOUND, INTERNAL_ERROR}:
                     tools = []
                 else:
                     raise error
 
             try:
-                resources = await mcp_client.list_resources()
-            except McpError as e:
+                resources = (await mcp_client.session.send_request(ListResourcesRequest(), ResourcesPage)).resources
+            except MCPError as e:
                 if e.error.code in {METHOD_NOT_FOUND, INTERNAL_ERROR}:
                     resources = []
                 else:
@@ -203,7 +292,7 @@ async def analyze(mcp_server: StdioMCPServer | RemoteMCPServer, ai_guard: AIGuar
                         else "malicious entity"
                     ),
                 )
-    except httpx.HTTPStatusError as error:
+    except httpx2.HTTPStatusError as error:
         return McpServerReport(
             transport_type=mcp_server.transport,
             name=server_display_name(mcp_server),
