@@ -22,7 +22,7 @@ dependencies = [
 
 [dependency-groups]
 dev = [
-    "mypy ==1.19.0",
+    "mypy ==2.5.0",
     "ruff ==0.14.8",
     "scipy-stubs ==1.16.3.3",
 ]
