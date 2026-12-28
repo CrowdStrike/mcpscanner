@@ -16,7 +16,7 @@ dependencies = [
     "mcp ~=1.22.0",
     "pydantic ~=2.14.4",
     "pyjson5 ~=2.0.0",
-    "rich ~=14.2.0",
+    "rich ~=15.0.0",
     "scipy ~=1.16.3",
 ]
 
